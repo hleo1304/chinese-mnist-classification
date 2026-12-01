@@ -36,9 +36,7 @@ DOSSIER_RESULTS = os.path.join(DOSSIER_BASE, "results")
 if not os.path.exists(DOSSIER_RESULTS):
     os.makedirs(DOSSIER_RESULTS)
 
-# -------------------------------------------------------------
 # 1. Chargement des données
-# -------------------------------------------------------------
 print("Chargement des images en cours...")
 
 df = pd.read_csv(os.path.join(DOSSIER_BASE, "chinese_mnist.csv"))
@@ -65,9 +63,7 @@ noms_classes = [dico_labels[c] for c in codes_tries]
 
 print(f"Total : {len(X)} images chargées (taille d'une image aplatie : {X.shape[1]} pixels)")
 
-# -------------------------------------------------------------
 # 2. Découpage train / test (80% / 20%)
-# -------------------------------------------------------------
 X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.20, random_state=seed, stratify=y
 )
@@ -91,9 +87,7 @@ def tracer_matrice(y_true, y_pred, titre, nom_png):
     plt.savefig(os.path.join(DOSSIER_RESULTS, nom_png))
     plt.close()
 
-# -------------------------------------------------------------
 # 3. Random Forest
-# -------------------------------------------------------------
 print("\n--- 1. Random Forest ---")
 
 params_rf = {
@@ -126,9 +120,7 @@ print(classification_report(y_test, y_pred_rf, target_names=noms_classes, digits
 
 tracer_matrice(y_test, y_pred_rf, f"Random Forest ({acc_rf*100:.2f}%)", "confusion_random_forest.png")
 
-# -------------------------------------------------------------
 # 4. Réseau de Neurones (MLP)
-# -------------------------------------------------------------
 print("\n--- 2. Réseau de Neurones (MLP) ---")
 
 params_mlp = {
@@ -161,9 +153,7 @@ print(classification_report(y_test, y_pred_mlp, target_names=noms_classes, digit
 
 tracer_matrice(y_test, y_pred_mlp, f"MLP ({acc_mlp*100:.2f}%)", "confusion_mlp.png")
 
-# -------------------------------------------------------------
 # 5. SVM
-# -------------------------------------------------------------
 print("\n--- 3. SVM ---")
 params_svm = [
     {"kernel": ["rbf"], "C": [1, 10, 100], "gamma": ["scale", 0.001]},
@@ -198,22 +188,17 @@ print(classification_report(y_test, y_pred_svm, target_names=noms_classes, digit
 
 tracer_matrice(y_test, y_pred_svm, f"SVM ({acc_svm*100:.2f}%)", "confusion_svm.png")
 
-# -------------------------------------------------------------
 # 6. Réseau de Neurones Convolutif (CNN)
-# -------------------------------------------------------------
 print("\n--- 4. Réseau de Neurones Convolutif (CNN) ---")
 print("On remet les images en 32x32x1 pour le CNN")
 
 def creer_modele_cnn(lr, dropout_rate):
-    # Construction du modèle couche par couche (plus classique)
     model = Sequential()
     model.add(Conv2D(32, (3, 3), padding='same', activation='relu', input_shape=(32, 32, 1)))
     model.add(MaxPooling2D(pool_size=(2, 2)))
     model.add(Conv2D(64, (3, 3), padding='same', activation='relu'))
     model.add(MaxPooling2D(pool_size=(2, 2)))
     model.add(Flatten())
-    
-    # On fixe les neurones à 128 pour cette recherche
     model.add(Dense(128, activation='relu'))
     
     if dropout_rate > 0.0:
@@ -226,15 +211,14 @@ def creer_modele_cnn(lr, dropout_rate):
                   metrics=['accuracy'])
     return model
 
-# Préparation des données pour le grid search (3000 images max pour gagner du temps)
+# 3000 images pour le grid search du CNN (trop long sinon sur CPU)
 X_red_cnn = X_train_reduit.reshape(-1, 32, 32, 1)
-y_red_cnn = y_train_reduit - 1  # Keras veut des classes qui commencent à 0
+y_red_cnn = y_train_reduit - 1  # Keras attend des classes à partir de 0
 
 X_sub_tr, X_sub_val, y_sub_tr, y_sub_val = train_test_split(
     X_red_cnn, y_red_cnn, test_size=0.20, random_state=seed, stratify=y_red_cnn
 )
 
-# Paramètres à tester
 valeurs_lr = [0.01, 0.02]
 valeurs_batch = [32, 64]
 valeurs_dropout = [0.0, 0.1, 0.2]
@@ -250,19 +234,14 @@ t0_grid = time.time()
 for lr in valeurs_lr:
     for batch in valeurs_batch:
         for drop in valeurs_dropout:
-            # Fixer le seed à chaque itération pour comparer proprement
+            # on remet le meme seed a chaque fois pour comparer proprement
             keras.utils.set_random_seed(seed)
-            
             modele_test = creer_modele_cnn(lr=lr, dropout_rate=drop)
-            
-            # Entrainement court (12 epochs) pour tester vite fait
+            # 12 epochs pour tester vite fait
             modele_test.fit(X_sub_tr, y_sub_tr, epochs=12, batch_size=batch, verbose=0)
-            
-            # Evaluation sur le petit set de validation
             _, score_val = modele_test.evaluate(X_sub_val, y_sub_val, verbose=0)
             print(f"Test -> lr={lr}, batch={batch}, dropout={drop} | Score de val : {score_val*100:.2f}%")
             
-            # Sauvegarde de la meilleure combinaison
             if score_val > meilleur_score:
                 meilleur_score = score_val
                 best_lr = lr
@@ -274,9 +253,7 @@ print(f"Meilleurs paramètres trouvés : lr={best_lr}, batch_size={best_batch}, 
 print(f"Meilleur score de validation : {meilleur_score * 100:.2f} %")
 
 
-# -------------------------------------------------------------
-# Entraînement du vrai modèle final
-# -------------------------------------------------------------
+# Entraînement du modèle final sur les 12000 images
 print("\nEntraînement du CNN final sur toutes les données (12000 images)...")
 X_train_cnn = X_train.reshape(-1, 32, 32, 1)
 X_test_cnn = X_test.reshape(-1, 32, 32, 1)
@@ -306,9 +283,7 @@ print(classification_report(y_test, y_pred_cnn, target_names=noms_classes, digit
 
 tracer_matrice(y_test, y_pred_cnn, f"CNN ({acc_cnn*100:.2f}%)", "confusion_cnn.png")
 
-# -------------------------------------------------------------
 # 7. Bilan
-# -------------------------------------------------------------
 print("\n================ RÉSULTATS FINAUX ================")
 print(f"Random Forest : {acc_rf * 100:.2f} %")
 print(f"MLP           : {acc_mlp * 100:.2f} %")
